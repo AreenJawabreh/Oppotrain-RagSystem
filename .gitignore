@@ -1,0 +1,56 @@
+# ── Python ─────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+
+# virtual environments
+venv/
+env/
+.venv/
+
+# ── Environment variables ──────────────────────────────
+.env
+.env.*
+
+# ── IDEs ───────────────────────────────────────────────
+.vscode/
+.idea/
+
+# ── OS files ───────────────────────────────────────────
+.DS_Store
+Thumbs.db
+
+# ── Logs ────────────────────────────────────────────────
+*.log
+
+# ── pytest / coverage ──────────────────────────────────
+.pytest_cache/
+.coverage
+htmlcov/
+
+# ── Streamlit ──────────────────────────────────────────
+.streamlit/
+
+# ── Docker ─────────────────────────────────────────────
+docker-compose.override.yml
+
+# ── Model / ML caches (VERY IMPORTANT for your project) ─
+.cache/
+.huggingface/
+huggingface_hub/
+sentence_transformers/
+
+# ── Jupyter ────────────────────────────────────────────
+.ipynb_checkpoints/
+
+# ── Mypy ────────────────────────────────────────────────
+.mypy_cache/
+
+# ── PyCharm ────────────────────────────────────────────
+*.iml
+
+# ── Build outputs ───────────────────────────────────────
+dist/
+build/
+*.egg-info/
