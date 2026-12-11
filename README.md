@@ -1,158 +1,133 @@
-# CV RAG Chat Application
+# CV Search AI Chatbot (RAG)
 
-A powerful Retrieval-Augmented Generation (RAG) application for querying and analyzing CV data. This project combines a **FastAPI backend** with a **Streamlit frontend** to provide an intelligent Q&A interface over a pool of CVs stored in Pinecone vector database.
+Ask questions about a pool of CVs in plain English and get answers grounded in the CVs themselves, with the source CV cited.
 
-## 🎯 Features
+> "Who has Python experience?" · "Which candidates worked with React and Node.js?" · "Summarize the backend experience of the strongest candidate."
 
-- **RAG Pipeline**: Retrieves relevant CV chunks and generates contextual answers using OpenAI's language model
-- **FastAPI Backend**: High-performance REST API with streaming response support
-- **Streamlit Frontend**: User-friendly web interface for asking questions about CVs
-- **Vector Search**: Pinecone integration for semantic similarity search
-- **Context Display**: Optional display of retrieved CV chunks for transparency
-- **Health Check**: Built-in endpoint to verify API status
-- **Docker Support**: Easy deployment with included Dockerfile
+Built as a **Retrieval-Augmented Generation (RAG)** system: instead of letting the language model guess, it first searches the CVs for the most relevant passages and then answers **only** from them. If the information isn't in the CVs, it says so.
 
-## 📋 Prerequisites
+## Why it's useful
 
-- Python 3.10+
-- OpenAI API key
-- Pinecone API key and index
-- Git (for version control)
+Recruiters and HR teams spend hours scanning CVs for the same few skills. This tool turns a folder of CVs into something you can *talk to*, and the same pattern works for any document collection: policies, product manuals, contracts, support tickets.
 
-## ⚙️ Installation
+## How it works
 
-### 1️⃣ Clone repository
-
-```bash
-git clone https://github.com/AreenJawabreh/Oppotrain-RagSystem.git
-cd fastapiTask
-
-### 2. Create a Virtual Environment (Recommended)
-
-```bash
-python -m venv venv
-venv\Scripts\activate  # Windows
-# or
-source venv/bin/activate  # macOS/Linux
+```
+Question ──► Embed question ──► Search Pinecone ──► Top 5 CV chunks ──► LLM answers from those chunks ──► Answer + sources
+            (BGE, local)        (vector DB)                            (via OpenRouter)
 ```
 
-### 3. Install Dependencies
+1. **Embedding:** the question is turned into a vector with `BAAI/bge-small-en-v1.5` (runs locally with sentence-transformers).
+2. **Retrieval:** a custom LangChain retriever queries the Pinecone index and returns the 5 most similar CV chunks, each tagged with its CV file name and similarity score.
+3. **Generation:** a LangChain chain sends the chunks plus the question to an LLM through OpenRouter (default: `mistralai/mistral-7b-instruct:free`). The system prompt restricts it to the CV context and asks it to cite the CV file name.
+4. **Response:** the answer comes back through the API, optionally with the retrieved chunks so you can check where it came from.
 
-```bash
-pip install -r requirements.txt
-```
+## Features
 
-## 🔧 Configuration
+- **Grounded answers:** the model may only use the retrieved CV text, and it cites the source file
+- **Transparency:** `show_context: true` returns the exact chunks the answer was based on
+- **Streaming:** `/ask-stream` sends the answer word by word for a chat-like feel
+- **FastAPI backend:** typed request/response models, health check, model loaded once at startup
+- **Streamlit frontend:** a simple web page to ask questions
+- **Docker:** container for the API
+- **Configurable:** model, index and number of results are set through environment variables
 
-Create a `.env` file in the project root with your credentials:
+## Tech stack
 
-```env
-OPENAI_API_KEY=your_openai_api_key_here
-PINECONE_API_KEY=your_pinecone_api_key_here
-PINECONE_ENVIRONMENT=your_pinecone_environment
-PINECONE_INDEX_NAME=your_index_name
-```
+Python · FastAPI · LangChain · Pinecone · sentence-transformers (BGE) · OpenRouter LLM · Streamlit · Docker
 
-## 🚀 Running the Application
-
-### Option 1: Run FastAPI Backend + Streamlit Frontend (Separate Terminals)
-
-**Terminal 1 - Start FastAPI Backend:**
-```bash
-uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
-```
-
-**Terminal 2 - Start Streamlit Frontend:**
-```bash
-streamlit run streamlit_app.py
-```
-
-The Streamlit app will be available at `http://localhost:8501`
-
-### Option 2: Run with Docker
-
-```bash
-docker build -t cv-rag-app .
-docker run -p 8000:8000 -p 8501:8501 --env-file .env cv-rag-app
-```
-
-## 📁 Project Structure
+## Project structure
 
 ```
 .
-├── Dockerfile              # Docker configuration for containerization
-├── README.md              # This file
-├── requirements.txt       # Python dependencies
-├── streamlit_app.py       # Streamlit frontend application
-└── app/
-    ├── __init__.py        # Package initialization
-    ├── main.py            # FastAPI application and endpoints
-    └── rag.py             # RAG pipeline implementation
+├── app/
+│   ├── main.py          # FastAPI app: /health, /ask, /ask-stream
+│   └── rag.py           # Retriever, prompt and RAG chain
+├── streamlit_app.py     # Web interface (calls the API)
+├── requirements.txt
+└── Dockerfile           # Runs the API
 ```
 
-## 🔌 API Endpoints
+## Getting started
 
-### GET `/health`
-Quick status check to confirm the API is running.
+**Prerequisites:** Python 3.10+, a [Pinecone](https://www.pinecone.io/) index that already holds your CV chunks (each vector's metadata needs `text` and `doc_name`), and an [OpenRouter](https://openrouter.ai/) API key.
 
-**Response:**
-```json
-{
-  "status": "ok"
-}
+```bash
+git clone https://github.com/AreenJawabreh/Oppotrain-RagSystem.git
+cd Oppotrain-RagSystem
+
+python -m venv venv
+venv\Scripts\activate        # Windows
+# source venv/bin/activate   # macOS / Linux
+
+pip install -r requirements.txt
 ```
 
-### POST `/ask`
-Submit a question and receive an answer with optional context.
+Create a `.env` file in the project root:
 
-**Request Body:**
+```env
+PINECONE_API_KEY=your_pinecone_key
+OPENROUTER_API_KEY=your_openrouter_key
+
+# Optional (defaults shown)
+PINECONE_INDEX=cv-rag
+EMBEDDING_MODEL=BAAI/bge-small-en-v1.5
+OPENROUTER_MODEL=mistralai/mistral-7b-instruct:free
+RETRIEVER_TOP_K=5
+```
+
+The embedding model must be the same one used to index the CVs.
+
+### Run it
+
+```bash
+# Terminal 1: API on http://localhost:8000 (interactive docs at /docs)
+uvicorn app.main:app --reload
+
+# Terminal 2: web interface on http://localhost:8501
+streamlit run streamlit_app.py
+```
+
+### Run the API with Docker
+
+```bash
+docker build -t cv-rag-api .
+docker run -p 8000:8000 --env-file .env cv-rag-api
+```
+
+The container runs the API only. Start the Streamlit page separately with the command above.
+
+## API
+
+| Method | Endpoint | What it does |
+|---|---|---|
+| `GET` | `/health` | Returns `{"status": "ok"}` |
+| `POST` | `/ask` | Full answer as JSON |
+| `POST` | `/ask-stream` | Answer streamed as plain text |
+
+**Example**
+
+```bash
+curl -X POST http://localhost:8000/ask \
+  -H "Content-Type: application/json" \
+  -d '{"question": "Who has Python experience?", "show_context": true}'
+```
+
 ```json
 {
   "question": "Who has Python experience?",
-  "show_context": false
+  "answer": "…answer based on the CVs, citing the CV file names…",
+  "context": "[Source: cv_01.pdf | Score: 0.82]\n…"
 }
 ```
 
-**Response:**
-```json
-{
-  "question": "Who has Python experience?",
-  "answer": "The answer based on CV analysis...",
-  "context": null
-}
-```
+## Ideas for next steps
 
-If `show_context` is `true`, the `context` field will contain the retrieved CV chunks.
+- Add an ingestion script that splits and uploads new CVs to Pinecone
+- Filter by metadata (years of experience, location)
+- Deploy the Streamlit page so it can be tried online
 
-## 💡 How It Works
+## About
 
-1. **User Input**: User asks a question through the Streamlit interface
-2. **Embedding**: The question is converted to a vector embedding
-3. **Retrieval**: Pinecone searches for similar CV chunks
-4. **LLM Processing**: OpenAI's model generates an answer based on retrieved context
-5. **Response**: Answer is returned to the user with optional context display
-
-## 🛠️ Technologies Used
-
-- **FastAPI**: Modern Python web framework for building APIs
-- **Streamlit**: Rapid web app development framework
-- **Pinecone**: Vector database for semantic search
-- **LangChain**: Framework for building LLM applications
-- **sentence-transformers**: For generating embeddings
-- **OpenAI API**: Language model for answer generation
-- **Uvicorn**: ASGI server for running FastAPI
-
-## 📝 Notes
-
-- The RAG pipeline is initialized once on FastAPI startup for efficiency
-- Responses can include streaming support for large answers
-- All dependencies are specified in `requirements.txt` for easy installation
-- Docker support is included for containerized deployments
-
-## 📄 License
-
-This project is part of the GSG Bootcamp curriculum.
-
----
-
-**Happy querying! 🚀**
+Built by [Areen Jawabreh](https://areen-portfolio.vercel.app/) during the Gaza Sky Geeks (GSG) bootcamp.
+I build AI chatbots, automations and web apps. [Get in touch](mailto:areenjawabreh55@gmail.com).
